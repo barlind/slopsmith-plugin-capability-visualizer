@@ -7,6 +7,10 @@
   "nav": { "label": "Capabilities", "screen": "capability-visualizer" },
   "screen": "screen.html",
   "script": "screen.js",
+  "ui": {
+    "ui.navigation": [{ "id": "capability-visualizer-nav", "region": "plugins", "label": "Capabilities" }],
+    "ui.plugin-screens": [{ "id": "capability-visualizer-screen", "region": "plugin-screens", "label": "Capability Visualizer" }]
+  },
   "capabilities": {
     "diagnostics": {
       "roles": ["requester", "observer"],

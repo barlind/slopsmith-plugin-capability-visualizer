@@ -3,10 +3,27 @@
 
     let lastSnapshot = null;
     let refreshQueued = false;
+    let registryRetryTimer = null;
+    let registryRetryDeadline = 0;
+    const REGISTRY_RETRY_MS = 150;
+    const REGISTRY_RETRY_WINDOW_MS = 5000;
 
     function api() {
         return window.slopsmith && window.slopsmith.capabilities;
     }
+
+    function recordUiLifecycle(command) {
+        const capabilities = api();
+        if (!capabilities || typeof capabilities.command !== 'function') return;
+        capabilities.command('ui.plugin-screens', command, {
+            requester: 'capability_visualizer',
+            target: { id: 'capability-visualizer-screen', pluginId: 'capability_visualizer', region: 'plugin-screens' },
+            payload: { id: 'capability-visualizer-screen', pluginId: 'capability_visualizer', region: 'plugin-screens', label: 'Capability Visualizer' },
+        }).catch(() => {});
+    }
+
+    recordUiLifecycle('mount');
+    window.addEventListener('beforeunload', () => recordUiLifecycle('unmount'), { once: true });
 
     function escapeHtml(value) {
         return String(value || '').replace(/[&<>"']/g, c => ({
@@ -179,16 +196,29 @@
         return caps.snapshotDiagnostics();
     }
 
+    function scheduleRegistryRetry() {
+        if (registryRetryTimer) return;
+        const now = Date.now();
+        if (!registryRetryDeadline) registryRetryDeadline = now + REGISTRY_RETRY_WINDOW_MS;
+        if (now >= registryRetryDeadline) return;
+        registryRetryTimer = setTimeout(() => {
+            registryRetryTimer = null;
+            queueRender();
+        }, REGISTRY_RETRY_MS);
+    }
+
     function render() {
         const root = document.getElementById('capviz-root');
         const status = document.getElementById('capviz-status');
         if (!root) return;
         const current = snapshot();
         if (!current) {
-            root.innerHTML = '<div class="rounded-lg border border-gray-800 bg-dark-800/45 p-4 text-sm text-gray-500">Capability registry unavailable.</div>';
-            if (status) status.textContent = '';
+            scheduleRegistryRetry();
+            root.innerHTML = '<div class="rounded-lg border border-gray-800 bg-dark-800/45 p-4 text-sm text-gray-500">Capability runtime is loading...</div>';
+            if (status) status.textContent = registryRetryTimer ? 'Waiting for capability registry...' : 'Capability registry did not finish loading.';
             return;
         }
+        registryRetryDeadline = 0;
         lastSnapshot = current;
         const pipelines = Array.isArray(current.pipelines) ? current.pipelines : [];
         const conflicts = Array.isArray(current.conflicts) ? current.conflicts : [];
@@ -243,7 +273,7 @@
 
     async function setParticipantEnabled(pluginId, capability, enabled) {
         const caps = api();
-        if (!caps) throw new Error('Capability registry unavailable');
+        if (!caps) throw new Error('Capability runtime is still loading');
         if (typeof caps.command === 'function') {
             const result = await caps.command('pipeline', 'participant.set-enabled', {
                 requester: 'capability_visualizer',

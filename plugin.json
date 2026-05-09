@@ -3,21 +3,22 @@
   "name": "Capability Visualizer",
   "version": "0.1.0",
   "private": false,
+  "standards": ["capability-pipelines.v1", "plugin-runtime-idempotent.v1"],
   "nav": { "label": "Capabilities", "screen": "capability-visualizer" },
   "screen": "screen.html",
   "script": "screen.js",
   "capabilities": {
     "diagnostics": {
       "roles": ["requester", "observer"],
-      "commands": ["snapshot", "pipeline.inspect", "pipeline.resolve"],
-      "events": ["pipeline.resolved"],
+      "commands": ["snapshot", "pipeline.inspect", "pipeline.resolve", "pipeline.validate", "pipeline.participant.set-enabled"],
+      "events": ["pipeline.resolved", "runtime.validated", "participant.state-changed"],
       "mode": "active",
       "compatibility": "degrade-noop"
     },
     "pipeline": {
       "roles": ["requester", "observer"],
-      "commands": ["inspect", "resolve"],
-      "events": ["resolved"],
+      "commands": ["inspect", "resolve", "validate", "participant.set-enabled"],
+      "events": ["resolved", "runtime.validated", "participant.state-changed"],
       "mode": "active",
       "compatibility": "degrade-noop"
     }

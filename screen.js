@@ -28,6 +28,10 @@
         return values.length ? values.join(', ') : 'declared';
     }
 
+    function isEnabled(participant) {
+        return participant.enabled !== false && participant.mode !== 'disabled';
+    }
+
     function formatConflict(conflict) {
         const type = conflict && conflict.type ? String(conflict.type) : 'conflict';
         if (type === 'missing-order-peer') {
@@ -36,23 +40,62 @@
             const relation = String(conflict.reason || '').startsWith('before') ? 'before' : 'after';
             return `${participant} declares ${relation} ${peer}, but ${peer} is not registered yet`;
         }
+        if (type === 'missing-capability-peer') {
+            const participant = conflict.participant || 'participant';
+            const peer = conflict.peer || 'peer';
+            const capability = conflict.capability || 'this';
+            return `${participant} expects ${peer}, but ${peer} does not declare the ${capability} capability`;
+        }
+        if (type === 'disabled-order-peer') {
+            const participant = conflict.participant || 'participant';
+            const peer = conflict.peer || 'peer';
+            return `${participant} expects ${peer}, but ${peer} is disabled for this pipeline`;
+        }
         if (conflict && conflict.reason) return conflict.reason;
         return type;
     }
 
-    function renderParticipant(participant) {
+    function renderToggle(pipelineName, participant) {
+        if (participant.pluginId === 'core') {
+            return '<span class="text-[10px] uppercase tracking-wider text-gray-600">Core</span>';
+        }
+        const enabled = isEnabled(participant);
+        const label = enabled ? 'Enabled' : 'Disabled';
+        const track = enabled ? 'bg-green-500/50 border-green-400/60' : 'bg-dark-900 border-gray-700';
+        const knob = enabled ? 'translate-x-4 bg-green-200' : 'translate-x-0 bg-gray-500';
+        return `<button type="button"
+                role="switch"
+                aria-checked="${enabled ? 'true' : 'false'}"
+                title="${enabled ? 'Disable' : 'Enable'} ${escapeHtml(participant.pluginId)} for ${escapeHtml(pipelineName)}"
+                data-capviz-toggle="true"
+                data-capability="${escapeHtml(pipelineName)}"
+                data-plugin="${escapeHtml(participant.pluginId)}"
+                class="inline-flex h-7 items-center gap-2 rounded-md border border-gray-800 bg-dark-900/70 px-2 text-[10px] uppercase tracking-wider text-gray-400 transition hover:border-gray-600 hover:text-gray-200">
+            <span class="relative inline-flex h-4 w-8 shrink-0 rounded-full border ${track}">
+                <span class="absolute left-0.5 top-0.5 h-3 w-3 rounded-full transition-transform ${knob}"></span>
+            </span>
+            <span>${label}</span>
+        </button>`;
+    }
+
+    function renderParticipant(participant, pipelineName) {
         const commands = Array.isArray(participant.commands) && participant.commands.length
             ? participant.commands.join(', ')
             : 'none';
         const events = Array.isArray(participant.events) && participant.events.length
             ? participant.events.join(', ')
             : 'none';
-        return `<div class="rounded-md border border-gray-800 bg-dark-700/45 px-3 py-2">
+        const enabled = isEnabled(participant);
+        const border = enabled ? 'border-gray-800 bg-dark-700/45' : 'border-gray-800/70 bg-dark-900/55 opacity-75';
+        return `<div class="rounded-md border ${border} px-3 py-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <strong class="text-blue-200">${escapeHtml(participant.pluginId)}</strong>
-                <span class="text-[10px] uppercase tracking-wider text-gray-500">${escapeHtml(participant.mode || 'active')}</span>
+                ${renderToggle(pipelineName, participant)}
             </div>
-            <div class="mt-1 text-xs text-gray-400">${escapeHtml(roles(participant))}</div>
+            <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-400">
+                <span>${escapeHtml(roles(participant))}</span>
+                <span class="text-[10px] uppercase tracking-wider text-gray-600">${escapeHtml(participant.mode || 'active')}</span>
+            </div>
             <div class="mt-2 grid grid-cols-1 gap-1 text-[10px] text-gray-500 md:grid-cols-2">
                 <div><span class="text-gray-600">Commands:</span> ${escapeHtml(commands)}</div>
                 <div><span class="text-gray-600">Events:</span> ${escapeHtml(events)}</div>
@@ -76,7 +119,7 @@
                 <span class="text-[10px] uppercase tracking-wider ${conflicts.length ? 'text-amber-300' : 'text-green-400'}">${conflicts.length ? `${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'}` : 'ready'}</span>
             </div>
             ${conflictHtml}
-            <div class="mt-4 grid grid-cols-1 gap-2 lg:grid-cols-2">${participants.map(renderParticipant).join('') || '<div class="text-sm text-gray-600">No participants</div>'}</div>
+            <div class="mt-4 grid grid-cols-1 gap-2 lg:grid-cols-2">${participants.map(participant => renderParticipant(participant, pipeline.name)).join('') || '<div class="text-sm text-gray-600">No participants</div>'}</div>
         </section>`;
     }
 
@@ -185,16 +228,67 @@
         }
     }
 
+    async function setParticipantEnabled(pluginId, capability, enabled) {
+        const caps = api();
+        if (!caps) throw new Error('Capability registry unavailable');
+        if (typeof caps.command === 'function') {
+            const result = await caps.command('pipeline', 'participant.set-enabled', {
+                requester: 'capability_visualizer',
+                reason: enabled ? 'Enabled from Capability Visualizer' : 'Disabled from Capability Visualizer',
+                target: { pluginId, capability, enabled },
+            });
+            if (result && result.payload && result.payload.ok) return result.payload;
+            const reason = result && result.payload && result.payload.reason ? result.payload.reason : '';
+            throw new Error(reason || 'Participant toggle failed');
+        }
+        if (typeof caps.setParticipantEnabled === 'function') {
+            const result = caps.setParticipantEnabled(pluginId, capability, enabled, {
+                requester: 'capability_visualizer',
+                reason: enabled ? 'Enabled from Capability Visualizer' : 'Disabled from Capability Visualizer',
+            });
+            if (result && result.ok) return result;
+            throw new Error(result && result.reason ? result.reason : 'Participant toggle failed');
+        }
+        throw new Error('Runtime toggles are unavailable');
+    }
+
+    async function toggleParticipant(button) {
+        const status = document.getElementById('capviz-status');
+        const pluginId = button.getAttribute('data-plugin') || '';
+        const capability = button.getAttribute('data-capability') || '';
+        const enabled = button.getAttribute('aria-checked') !== 'true';
+        button.disabled = true;
+        if (status) status.textContent = `${enabled ? 'Enabling' : 'Disabling'} ${pluginId}...`;
+        try {
+            await setParticipantEnabled(pluginId, capability, enabled);
+            if (status) status.textContent = `${pluginId} ${enabled ? 'enabled' : 'disabled'} for ${capability}`;
+            queueRender();
+        } catch (err) {
+            if (status) status.textContent = err && err.message ? err.message : 'Toggle failed';
+            button.disabled = false;
+        }
+    }
+
     function wireEvents() {
+        const root = document.getElementById('capviz-root');
+        if (root && !root.dataset.capvizControlsWired) {
+            root.dataset.capvizControlsWired = 'true';
+            root.addEventListener('click', event => {
+                const button = event.target && event.target.closest ? event.target.closest('[data-capviz-toggle]') : null;
+                if (!button) return;
+                event.preventDefault();
+                toggleParticipant(button);
+            });
+        }
         if (window.slopsmith && typeof window.slopsmith.on === 'function') {
             window.slopsmith.on('capability:event', event => {
                 const detail = event && event.detail ? event.detail : {};
-                if (detail.capability === 'diagnostics' && detail.event === 'pipeline.resolved') queueRender();
+                if (detail.capability === 'diagnostics' && (detail.event === 'pipeline.resolved' || detail.event === 'runtime.validated' || detail.event === 'participant.state-changed')) queueRender();
             });
         }
         window.addEventListener('slopsmith:capability:event', event => {
             const detail = event && event.detail ? event.detail : {};
-            if (detail.capability === 'diagnostics' && detail.event === 'pipeline.resolved') queueRender();
+            if (detail.capability === 'diagnostics' && (detail.event === 'pipeline.resolved' || detail.event === 'runtime.validated' || detail.event === 'participant.state-changed')) queueRender();
         });
     }
 

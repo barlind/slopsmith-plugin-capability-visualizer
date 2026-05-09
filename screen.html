@@ -1,0 +1,22 @@
+<div class="max-w-7xl mx-auto px-6 pt-24 pb-16">
+    <div class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between mb-6">
+        <div>
+            <button onclick="showScreen('settings')" class="text-gray-500 hover:text-white text-sm mb-5 flex items-center gap-1">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg> Back
+            </button>
+            <h2 class="text-3xl font-bold text-white mb-2">Capability Visualizer</h2>
+            <p class="text-gray-500 max-w-3xl">Inspect active capability pipelines, dispatch decisions, compatibility shims, and user overrides.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <select id="capviz-filter" onchange="capVizRender()"
+                class="bg-dark-700 border border-gray-800 rounded-lg px-3 py-2 text-xs text-gray-300 outline-none min-w-[180px]">
+                <option value="">All capabilities</option>
+            </select>
+            <button onclick="capVizRender()" class="bg-dark-600 hover:bg-dark-500 px-4 py-2 rounded-lg text-xs text-gray-300 transition">Refresh</button>
+            <button onclick="capVizCopySnapshot()" class="bg-dark-600 hover:bg-dark-500 px-4 py-2 rounded-lg text-xs text-gray-300 transition">Copy JSON</button>
+        </div>
+    </div>
+
+    <div id="capviz-status" class="text-xs text-gray-500 mb-4" aria-live="polite"></div>
+    <div id="capviz-root" class="space-y-5"></div>
+</div>

@@ -150,6 +150,19 @@
         </div>`;
     }
 
+    function renderShim(item) {
+        const title = item.source || item.shimId || item.capability || 'compatibility shim';
+        const details = [
+            item.reason,
+            [item.capability, item.legacySurface].filter(Boolean).join(' / '),
+            item.status,
+        ].filter(Boolean);
+        return `<div class="rounded-md border border-gray-800 bg-dark-700/45 px-3 py-2">
+            <div class="text-gray-200">${escapeHtml(title)}</div>
+            <div class="mt-1 text-xs text-gray-500">${escapeHtml(details.join(' - '))}</div>
+        </div>`;
+    }
+
     function syncFilter(pipelines, selected) {
         const filter = document.getElementById('capviz-filter');
         if (!filter) return '';
@@ -199,7 +212,7 @@
                 <div class="space-y-4">
                     ${renderList('Recent Decisions', decisions, renderDecision, 'No recent decisions')}
                     ${renderList('Missing Providers', missing, renderKeyValue, 'No missing providers')}
-                    ${renderList('Compatibility Shims', shims, renderKeyValue, 'No compatibility shims')}
+                    ${renderList('Compatibility Shims', shims, renderShim, 'No compatibility shims')}
                     ${renderList('User Overrides', overrides, renderKeyValue, 'No user overrides')}
                 </div>
             </div>`;
